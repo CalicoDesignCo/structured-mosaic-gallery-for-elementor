@@ -141,11 +141,62 @@
         }
     }
 
+    function positionMasonry(gallery) {
+        var style = window.getComputedStyle(gallery);
+        var columns = parseInt(style.getPropertyValue('--smgfe-columns'), 10) || 1;
+        var items = Array.from(gallery.children);
+        var galleryWidth = px(style.width);
+        var gap = px(style.columnGap);
+        var width = (galleryWidth - gap * (columns - 1)) / columns;
+        if (columns <= 1 || width <= 0 || !items.length) {
+            gallery.classList.remove('smgfe-masonry-positioned');
+            return;
+        }
+
+        var ends = new Array(columns).fill(0);
+        gallery.style.setProperty('--smgfe-masonry-width', width + 'px');
+        gallery.classList.add('smgfe-masonry-positioned');
+        // Measure all tiles after assigning their width so borders and fractional sizes are included.
+        var heights = items.map(function (item) { return px(window.getComputedStyle(item).height); });
+        items.forEach(function (item, index) {
+            var shortest = 0;
+            for (var column = 1; column < columns; column++) {
+                if (ends[column] < ends[shortest]) shortest = column;
+            }
+            item.style.setProperty('--smgfe-masonry-x', (shortest * (width + gap)) + 'px');
+            item.style.setProperty('--smgfe-masonry-y', ends[shortest] + 'px');
+            ends[shortest] += heights[index] + gap;
+        });
+        // Keep the tallest column in document flow even though individual tiles are positioned.
+        gallery.style.setProperty('--smgfe-masonry-height', (Math.max.apply(null, ends) - gap) + 'px');
+    }
+
+    var masonryWidths = new WeakMap();
+    var masonryObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(function (entries) {
+        entries.forEach(function (entry) {
+            var gallery = entry.target;
+            if (!gallery.isConnected) {
+                masonryObserver.unobserve(gallery);
+                return;
+            }
+            var width = entry.contentRect.width;
+            if (masonryWidths.get(gallery) === width) return;
+            masonryWidths.set(gallery, width);
+            positionMasonry(gallery);
+        });
+    }) : null;
+
     function refreshGallery(scope) {
         if (!scope) return;
         var galleries = scope.querySelectorAll ? scope.querySelectorAll('.smgfe-gallery') : [];
         galleries.forEach(function (gallery) {
             gallery.classList.add('smgfe-ready');
+            if (gallery.classList.contains('smgfe-masonry')) {
+                positionMasonry(gallery);
+                if (masonryObserver) masonryObserver.observe(gallery);
+                return;
+            }
+            if (gallery.classList.contains('smgfe-aspect-ratio')) return;
             window.requestAnimationFrame(function () { applyLastRow(gallery); });
             gallery.querySelectorAll('img').forEach(function (img) {
                 if (!img.complete) {
@@ -161,13 +212,22 @@
         resizeTimer = window.setTimeout(function () { refreshGallery(document); }, 140);
     });
 
-    document.addEventListener('DOMContentLoaded', function () { refreshGallery(document); });
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { refreshGallery(document); });
+    } else {
+        refreshGallery(document);
+    }
 
-    window.addEventListener('elementor/frontend/init', function () {
-        if (!window.elementorFrontend || !window.elementorFrontend.hooks) return;
+    var elementorHookRegistered = false;
+    function registerElementorHook() {
+        if (elementorHookRegistered || !window.elementorFrontend || !window.elementorFrontend.hooks) return;
+        elementorHookRegistered = true;
         window.elementorFrontend.hooks.addAction(
             'frontend/element_ready/smgfe_structured_mosaic_gallery.default',
             function ($scope) { refreshGallery($scope && $scope[0] ? $scope[0] : document); }
         );
-    });
+    }
+    registerElementorHook();
+    window.addEventListener('elementor/frontend/init', registerElementorHook);
+    if (window.jQuery) window.jQuery(window).on('elementor/frontend/init', registerElementorHook);
 })();
