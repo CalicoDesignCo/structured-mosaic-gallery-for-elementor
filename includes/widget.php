@@ -128,6 +128,7 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
                     'random_structured' => 'Random Structured',
                     'custom' => 'Custom Pattern',
                     'aspect_ratio' => 'Aspect Ratio',
+                    'masonry' => 'Masonry',
                 ],
             ]
         );
@@ -160,7 +161,7 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
                 'description' => 'Enter comma-separated width × height ratios in image order. Each image uses one column, and the pattern repeats. Example: 4x4, 4x5, 5x4, 4x3. Blank or invalid entries use 1x1.',
                 'type' => \Elementor\Controls_Manager::TEXTAREA,
                 'default' => '4x4, 4x5, 5x4, 4x3',
-                'condition' => [ 'layout_preset' => 'aspect_ratio' ],
+                'condition' => [ 'layout_preset' => [ 'aspect_ratio', 'masonry' ] ],
             ]
         );
 
@@ -218,7 +219,7 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
                 'tablet_default' => [ 'unit' => 'px', 'size' => 150 ],
                 'mobile_default' => [ 'unit' => 'px', 'size' => 125 ],
                 'selectors' => [ '{{WRAPPER}} .smgfe-gallery' => '--smgfe-row-height: {{SIZE}}{{UNIT}};' ],
-                'condition' => [ 'layout_preset!' => 'aspect_ratio' ],
+                'condition' => [ 'layout_preset!' => [ 'aspect_ratio', 'masonry' ] ],
             ]
         );
 
@@ -275,7 +276,7 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
                     'simplify' => 'Simplify Large Shapes',
                     'square_mobile' => 'All 1 × 1 on Mobile',
                 ],
-                'condition' => [ 'layout_preset!' => 'aspect_ratio' ],
+                'condition' => [ 'layout_preset!' => [ 'aspect_ratio', 'masonry' ] ],
             ]
         );
 
@@ -291,7 +292,7 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
                     'natural' => 'Natural Grid',
                 ],
                 'description' => 'Stretch redistributes remaining columns across the final visual row to avoid blank space.',
-                'condition' => [ 'layout_preset!' => 'aspect_ratio' ],
+                'condition' => [ 'layout_preset!' => [ 'aspect_ratio', 'masonry' ] ],
             ]
         );
 
@@ -631,6 +632,38 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
         return $ratios;
     }
 
+    private function image_sizes( $settings, $span ) {
+        $desktop_columns = max( 1, (int) ( $settings['columns'] ?? 5 ) );
+        $breakpoints = [
+            'mobile' => [ 'width' => 767, 'columns' => 2 ],
+            'tablet' => [ 'width' => 1024, 'columns' => 3 ],
+        ];
+        $manager = \Elementor\Plugin::$instance->breakpoints ?? null;
+        if ( $manager && method_exists( $manager, 'get_active_breakpoints' ) ) {
+            $breakpoints = [];
+            foreach ( $manager->get_active_breakpoints() as $name => $breakpoint ) {
+                if ( 'max' === $breakpoint->get_direction() ) {
+                    $breakpoints[ $name ] = [
+                        'width' => $breakpoint->get_value(),
+                        'columns' => [ 'mobile' => 2, 'tablet' => 3 ][ $name ] ?? 0,
+                    ];
+                }
+            }
+        }
+
+        // Inherit from the next wider breakpoint when a device has no saved column value.
+        uasort( $breakpoints, static function ( $a, $b ) { return $b['width'] <=> $a['width']; } );
+        $columns = $desktop_columns;
+        $sizes = [ round( 100 * min( $span, $columns ) / $columns, 2 ) . 'vw' ];
+        foreach ( $breakpoints as $name => $breakpoint ) {
+            $columns = (int) ( $settings[ 'columns_' . $name ] ?? $breakpoint['columns'] ) ?: $columns;
+            $columns = max( 1, $columns );
+            $width = round( 100 * min( $span, $columns ) / $columns, 2 );
+            array_unshift( $sizes, '(max-width: ' . (int) $breakpoint['width'] . 'px) ' . $width . 'vw' );
+        }
+        return implode( ', ', $sizes );
+    }
+
     protected function render() {
         $settings = $this->get_settings_for_display();
         $images = ! empty( $settings['gallery'] ) ? $settings['gallery'] : [];
@@ -640,12 +673,17 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
         }
 
         $images = $this->order_images( $images, $settings['image_order'] ?? 'default' );
-        $aspect_mode = 'aspect_ratio' === ( $settings['layout_preset'] ?? '' );
+        $preset = $settings['layout_preset'] ?? '';
+        $masonry = 'masonry' === $preset;
+        $aspect_mode = $masonry || 'aspect_ratio' === $preset;
         $last_row_behavior = $settings['last_row_behavior'] ?? 'stretch';
 
         $classes = [ 'smgfe-gallery' ];
         if ( $aspect_mode ) {
             $classes[] = 'smgfe-aspect-ratio';
+            if ( $masonry ) {
+                $classes[] = 'smgfe-masonry';
+            }
             $aspect_ratios = $this->parse_aspect_ratio_pattern( $settings['aspect_ratio_pattern'] ?? '4x4, 4x5, 5x4, 4x3' );
             $aspect_index = 0;
             $last_row_behavior = 'natural';
@@ -673,23 +711,34 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
 
         echo '<div class="' . esc_attr( implode( ' ', $classes ) ) . '" data-last-row-behavior="' . esc_attr( $last_row_behavior ) . '">';
 
+        $sizes_by_span = [];
         foreach ( $images as $index => $image ) {
             $attachment_id = ! empty( $image['id'] ) ? absint( $image['id'] ) : 0;
+            $mosaic_ratio = $aspect_mode ? '' : $this->ratio_for_index( $index, $settings );
+            $span = max( 1, (int) $mosaic_ratio );
+            $image_src = $image['url'] ?? '';
+            if ( $attachment_id ) {
+                $sizes_by_span[ $span ] = $sizes_by_span[ $span ] ?? $this->image_sizes( $settings, $span );
+                $image_html = wp_get_attachment_image(
+                    $attachment_id,
+                    $settings['image_size'] ?? 'large',
+                    false,
+                    [ 'sizes' => $sizes_by_span[ $span ] ]
+                );
+            } else {
+                $image_html = $image_src
+                    ? '<img src="' . esc_url( $image_src ) . '" alt="" loading="lazy" decoding="async">'
+                    : '';
+            }
+            if ( ! $image_html ) continue;
 
-            $image_src = $attachment_id
-                ? wp_get_attachment_image_url( $attachment_id, $settings['image_size'] ?? 'large' )
-                : ( $image['url'] ?? '' );
-
-            if ( ! $image_src ) continue;
-
-            $alt = $attachment_id ? get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) : '';
             $caption = $attachment_id ? wp_get_attachment_caption( $attachment_id ) : '';
-            $full_src = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'full' ) : $image_src;
 
             $tag = 'div';
             $attrs = '';
 
             if ( ! empty( $settings['enable_lightbox'] ) && 'yes' === $settings['enable_lightbox'] ) {
+                $full_src = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'full' ) : $image_src;
                 $tag = 'a';
                 $attrs = ' href="' . esc_url( $full_src ) . '" data-elementor-open-lightbox="yes" data-elementor-lightbox-slideshow="smgfe-' . esc_attr( $this->get_id() ) . '"';
             }
@@ -700,11 +749,11 @@ class SMGFE_Structured_Mosaic_Gallery_Widget extends \Elementor\Widget_Base {
                 $attrs .= ' style="--smgfe-item-aspect-ratio: ' . esc_attr( $ratio ) . ';"';
                 ++$aspect_index;
             } else {
-                $item_class .= ' smgfe-ratio-' . $this->ratio_for_index( $index, $settings );
+                $item_class .= ' smgfe-ratio-' . $mosaic_ratio;
             }
 
             echo '<' . $tag . ' class="' . esc_attr( $item_class ) . '"' . $attrs . '>';
-            echo '<img src="' . esc_url( $image_src ) . '" alt="' . esc_attr( $alt ) . '" loading="lazy" decoding="async">';
+            echo $image_html; // WordPress supplies escaped attachment markup. URL-only images are escaped above.
 
             if ( ! empty( $settings['show_captions'] ) && 'yes' === $settings['show_captions'] && $caption ) {
                 echo '<div class="smgfe-caption">' . esc_html( $caption ) . '</div>';
