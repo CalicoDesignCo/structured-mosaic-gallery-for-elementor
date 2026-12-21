@@ -12,6 +12,9 @@ Build image galleries with responsive columns, geometric mosaic layouts, and cus
 
 - **Custom Pattern** assigns each image a mosaic span measured in grid columns and rows.
 - **Aspect Ratio** assigns one image to each column and repeats width-by-height shapes in order. For example, set four desktop columns and enter `4x4, 4x5, 5x4, 4x3`. Each row follows its tallest image. Use one mobile column to stack images without uneven row gaps.
+- **Masonry** uses the same ratio pattern and places each new tile in the shortest column. The column bottoms may differ so every tile can keep its assigned shape.
+
+WordPress supplies responsive image candidates for Media Library photos when suitable sizes are available.
 
 ## Updates
 

@@ -1,5 +1,5 @@
 === Structured Mosaic Gallery for Elementor ===
-Stable tag: 1.6.0
+Stable tag: 1.7.0
 Requires at least: 5.8
 Requires PHP: 7.4
 License: GPL-2.0-or-later
@@ -13,9 +13,15 @@ Install and activate Elementor, then upload the release ZIP through Plugins > Ad
 If you have v1.5.1 or earlier, upload this first updater-enabled ZIP once and choose to replace the installed version. Future stable GitHub releases will appear under Dashboard > Updates. Keep the installed plugin folder name when updating. If you need to roll back, use a backup or a previously saved release ZIP.
 
 == Layout ==
-Use Custom Pattern for column-by-row mosaic spans. Use Aspect Ratio to keep one tile per grid column and repeat a sequence of width-by-height ratios. Choose responsive column counts using the device selector. Rows in Aspect Ratio mode follow the tallest tile in each row.
+Use Custom Pattern for column-by-row mosaic spans. Use Aspect Ratio to repeat a sequence of width-by-height ratios in rows. Choose Masonry to use the same pattern with each new tile placed in the shortest column. Masonry preserves the ratios, so columns can end at different heights. Choose responsive column counts using the device selector.
+
+Media Library images use responsive image candidates when WordPress has suitable image sizes available.
 
 == Changelog ==
+
+= 1.7.0 =
+- Added Masonry with exact tile ratios and space reserved for the tallest column.
+- Added responsive Media Library image markup and WordPress loading optimization.
 
 = 1.6.0 =
 - Added WordPress updates from public stable GitHub releases.

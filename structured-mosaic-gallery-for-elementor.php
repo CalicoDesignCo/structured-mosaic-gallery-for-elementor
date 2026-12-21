@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Structured Mosaic Gallery for Elementor
  * Description: Adds a geometric mosaic gallery widget to Elementor with batch image upload, layout presets, responsive columns, structured image ratios, captions, lightbox, hover effects, and global image borders.
- * Version: 1.6.0
+ * Version: 1.7.0
  * Plugin URI: https://github.com/CalicoDesignCo/structured-mosaic-gallery-for-elementor
  * Update URI: https://github.com/CalicoDesignCo/structured-mosaic-gallery-for-elementor
  * Requires at least: 5.8
@@ -15,7 +15,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'SMGFE_VERSION', '1.6.0' );
+define( 'SMGFE_VERSION', '1.7.0' );
 define( 'SMGFE_PATH', plugin_dir_path( __FILE__ ) );
 define( 'SMGFE_URL', plugin_dir_url( __FILE__ ) );
 
