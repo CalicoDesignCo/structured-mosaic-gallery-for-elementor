@@ -47,6 +47,18 @@
     left: 0;
 }
 
+.smgfe-gallery.smgfe-masonry-positioned {
+    position: relative;
+    height: var(--smgfe-masonry-height);
+}
+
+.smgfe-masonry-positioned > .smgfe-item {
+    position: absolute;
+    inset-inline-start: var(--smgfe-masonry-x);
+    top: var(--smgfe-masonry-y);
+    width: var(--smgfe-masonry-width);
+}
+
 .smgfe-item {
     position: relative;
     display: block;
